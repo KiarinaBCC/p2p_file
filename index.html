@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>P2P File Share - Serverless</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: white;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 8px;
+            border: 1px solid #e0e0e0;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            width: 100%;
+            max-width: 800px;
+            overflow: hidden;
+        }
+
+        .header {
+            background: #82af3c;
+            color: white;
+            padding: 30px;
+            text-align: center;
+        }
+
+        .header h1 {
+            font-size: 28px;
+            margin-bottom: 10px;
+        }
+
+        .header p {
+            opacity: 0.9;
+            font-size: 14px;
+        }
+
+        .tabs {
+            display: flex;
+            border-bottom: 1px solid #e0e0e0;
+        }
+
+        .tab {
+            flex: 1;
+            padding: 20px;
+            text-align: center;
+            cursor: pointer;
+            background: #f5f5f5;
+            border: none;
+            font-size: 16px;
+            font-weight: 600;
+            transition: all 0.3s;
+        }
+
+        .tab:hover {
+            background: #ececec;
+        }
+
+        .tab.active {
+            background: white;
+            color: #82af3c;
+            border-bottom: 3px solid #82af3c;
+        }
+
+        .tab-content {
+            display: none;
+            padding: 30px;
+        }
+
+        .tab-content.active {
+            display: block;
+        }
+
+        .input-group {
+            margin-bottom: 20px;
+        }
+
+        .input-group label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 600;
+            color: #333;
+        }
+
+        .input-group input {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 16px;
+            transition: border 0.3s;
+        }
+
+        .input-group input:focus {
+            outline: none;
+            border-color: #82af3c;
+        }
+
+        .input-group input.error {
+            border-color: #f44336;
+        }
+
+        .error-msg {
+            color: #f44336;
+            font-size: 14px;
+            margin-top: 5px;
+            display: none;
+        }
+
+        .error-msg.show {
+            display: block;
+        }
+
+        .btn {
+            width: 100%;
+            padding: 15px;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            margin-top: 10px;
+        }
+
+        .btn-primary {
+            background: #82af3c;
+            color: white;
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            background: #6d9432;
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(130, 175, 60, 0.4);
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .sdp-box {
+            margin-top: 20px;
+            display: none;
+        }
+
+        .sdp-box.show {
+            display: block;
+        }
+
+        .sdp-box textarea {
+            width: 100%;
+            min-height: 120px;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-family: 'Courier New', monospace;
+            font-size: 12px;
+            resize: vertical;
+        }
+
+        .sdp-box.offer textarea {
+            background: #fff3e0;
+            border-color: #ff9800;
+        }
+
+        .sdp-box.answer textarea {
+            background: #e3f2fd;
+            border-color: #2196f3;
+        }
+
+        .sdp-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 10px;
+        }
+
+        .sdp-header h3 {
+            font-size: 16px;
+            color: #333;
+        }
+
+        .btn-copy {
+            padding: 8px 16px;
+            background: #4caf50;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+
+        .btn-copy:hover {
+            background: #45a049;
+        }
+
+        .btn-copy.copied {
+            background: #2196f3;
+        }
+
+        .progress-section {
+            margin-top: 20px;
+            display: none;
+        }
+
+        .progress-section.show {
+            display: block;
+        }
+
+        .progress-bar {
+            width: 100%;
+            height: 30px;
+            background: #e0e0e0;
+            border-radius: 15px;
+            overflow: hidden;
+            margin-bottom: 10px;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: #82af3c;
+            width: 0%;
+            transition: width 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 600;
+            font-size: 14px;
+        }
+
+        .progress-info {
+            display: flex;
+            justify-content: space-between;
+            font-size: 14px;
+            color: #666;
+        }
+
+        .status {
+            margin-top: 15px;
+            padding: 12px;
+            border-radius: 8px;
+            font-size: 14px;
+            display: none;
+        }
+
+        .status.show {
+            display: block;
+        }
+
+        .status.info {
+            background: #e3f2fd;
+            color: #1976d2;
+        }
+
+        .status.success {
+            background: #e8f5e9;
+            color: #388e3c;
+        }
+
+        .status.error {
+            background: #ffebee;
+            color: #c62828;
+        }
+
+        .spinner {
+            display: inline-block;
+            width: 14px;
+            height: 14px;
+            border: 2px solid #f3f3f3;
+            border-top: 2px solid #82af3c;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-right: 8px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        @media (max-width: 600px) {
+            .header h1 {
+                font-size: 24px;
+            }
+            
+            .tab {
+                font-size: 14px;
+                padding: 15px 10px;
+            }
+            
+            .tab-content {
+                padding: 20px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>P2P File Share</h1>
+            <p>Serverless • Encrypted • No History</p>
+        </div>
+
+        <div class="tabs">
+            <button class="tab active" data-tab="sender">Send</button>
+            <button class="tab" data-tab="receiver">Receive</button>
+        </div>
+
+        <!-- SENDER TAB -->
+        <div class="tab-content active" id="sender">
+            <div class="input-group">
+                <label>Room ID (12 alphanumeric characters)</label>
+                <input type="text" id="senderRoomID" maxlength="12" placeholder="e.g., Abc123XyZ987">
+                <div class="error-msg" id="senderRoomError">Room ID must be exactly 12 characters (A-Z, a-z, 0-9)</div>
+            </div>
+
+            <button class="btn btn-primary" id="selectFolderBtn" disabled>
+                Select Folder to Share
+            </button>
+
+            <div class="sdp-box offer" id="offerBox">
+                <div class="sdp-header">
+                    <h3>Copy this OFFER and send to receiver:</h3>
+                    <button class="btn-copy" id="copyOfferBtn">Copy</button>
+                </div>
+                <textarea id="offerTextarea" readonly></textarea>
+            </div>
+
+            <div class="sdp-box answer" id="answerInputBox">
+                <div class="sdp-header">
+                    <h3>Paste ANSWER from receiver here:</h3>
+                </div>
+                <textarea id="answerInput" placeholder="Paste the answer from receiver..."></textarea>
+                <button class="btn btn-primary" id="connectSenderBtn" style="margin-top: 10px;">Connect</button>
+            </div>
+
+            <div class="progress-section" id="senderProgress">
+                <div class="progress-bar">
+                    <div class="progress-fill" id="senderProgressFill">0%</div>
+                </div>
+                <div class="progress-info">
+                    <span id="senderSpeed">Speed: 0 MB/s</span>
+                    <span id="senderStatus">Preparing...</span>
+                </div>
+            </div>
+
+            <div class="status" id="senderStatusMsg"></div>
+        </div>
+
+        <!-- RECEIVER TAB -->
+        <div class="tab-content" id="receiver">
+            <div class="input-group">
+                <label>Room ID (same as sender's)</label>
+                <input type="text" id="receiverRoomID" maxlength="12" placeholder="e.g., Abc123XyZ987">
+                <div class="error-msg" id="receiverRoomError">Room ID must be exactly 12 characters (A-Z, a-z, 0-9)</div>
+            </div>
+
+            <div class="sdp-box offer" id="offerInputBox">
+                <div class="sdp-header">
+                    <h3>Paste OFFER from sender here:</h3>
+                </div>
+                <textarea id="offerInput" placeholder="Paste the offer from sender..."></textarea>
+                <button class="btn btn-primary" id="generateAnswerBtn" disabled>Generate Answer</button>
+            </div>
+
+            <div class="sdp-box answer" id="answerBox">
+                <div class="sdp-header">
+                    <h3>Copy this ANSWER and send to sender:</h3>
+                    <button class="btn-copy" id="copyAnswerBtn">Copy</button>
+                </div>
+                <textarea id="answerTextarea" readonly></textarea>
+            </div>
+
+            <div class="progress-section" id="receiverProgress">
+                <div class="progress-bar">
+                    <div class="progress-fill" id="receiverProgressFill">0%</div>
+                </div>
+                <div class="progress-info">
+                    <span id="receiverSpeed">Speed: 0 MB/s</span>
+                    <span id="receiverStatus">Waiting...</span>
+                </div>
+            </div>
+
+            <div class="status" id="receiverStatusMsg"></div>
+        </div>
+    </div>
+
+    <script>
+        // ============================================================
+        // UTILITY FUNCTIONS
+        // ============================================================
+        
+        function validateRoomID(id) {
+            return /^[A-Za-z0-9]{12}$/.test(id);
+        }
+
+        async function deriveKey(roomID) {
+            const password = roomID;
+            const salt = new TextEncoder().encode('p2p-file-share-v1' + roomID);
+            
+            const keyMaterial = await crypto.subtle.importKey(
+                'raw',
+                new TextEncoder().encode(password),
+                'PBKDF2',
+                false,
+                ['deriveKey']
+            );
+            
+            return crypto.subtle.deriveKey(
+                {
+                    name: 'PBKDF2',
+                    salt: salt,
+                    iterations: 100000,
+                    hash: 'SHA-256'
+                },
+                keyMaterial,
+                { name: 'AES-GCM', length: 256 },
+                false,
+                ['encrypt', 'decrypt']
+            );
+        }
+
+        async function encryptData(data, key) {
+            const iv = crypto.getRandomValues(new Uint8Array(12));
+            const encrypted = await crypto.subtle.encrypt(
+                { name: 'AES-GCM', iv: iv },
+                key,
+                data
+            );
+            
+            // Combine: IV (12 bytes) + Encrypted Data
+            const result = new Uint8Array(12 + encrypted.byteLength);
+            result.set(iv, 0);
+            result.set(new Uint8Array(encrypted), 12);
+            return result.buffer;
+        }
+
+        async function decryptData(encryptedData, key) {
+            const dataArray = new Uint8Array(encryptedData);
+            const iv = dataArray.slice(0, 12);
+            const data = dataArray.slice(12);
+            
+            return crypto.subtle.decrypt(
+                { name: 'AES-GCM', iv: iv },
+                key,
+                data
+            );
+        }
+
+        function formatBytes(bytes) {
+            if (bytes === 0) return '0 Bytes';
+            const k = 1024;
+            const sizes = ['Bytes', 'KB', 'MB', 'GB'];
+            const i = Math.floor(Math.log(bytes) / Math.log(k));
+            return Math.round(bytes / Math.pow(k, i) * 100) / 100 + ' ' + sizes[i];
+        }
+
+        function formatSpeed(bytesPerSecond) {
+            return formatBytes(bytesPerSecond) + '/s';
+        }
+
+        function showStatus(elementId, message, type) {
+            const el = document.getElementById(elementId);
+            el.textContent = message;
+            el.className = 'status show ' + type;
+        }
+
+        // ============================================================
+        // TAB SWITCHING
+        // ============================================================
+        
+        document.querySelectorAll('.tab').forEach(tab => {
+            tab.addEventListener('click', () => {
+                document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+                document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+                
+                tab.classList.add('active');
+                document.getElementById(tab.dataset.tab).classList.add('active');
+            });
+        });
+
+        // ============================================================
+        // SENDER LOGIC
+        // ============================================================
+        
+        const senderRoomIDInput = document.getElementById('senderRoomID');
+        const selectFolderBtn = document.getElementById('selectFolderBtn');
+        const offerBox = document.getElementById('offerBox');
+        const offerTextarea = document.getElementById('offerTextarea');
+        const answerInputBox = document.getElementById('answerInputBox');
+        const answerInput = document.getElementById('answerInput');
+        const connectSenderBtn = document.getElementById('connectSenderBtn');
+        const senderProgress = document.getElementById('senderProgress');
+        const senderProgressFill = document.getElementById('senderProgressFill');
+
+        let senderPC = null;
+        let senderDataChannel = null;
+        let encryptedZipData = null;
+        let senderKey = null;
+
+        senderRoomIDInput.addEventListener('input', (e) => {
+            const isValid = validateRoomID(e.target.value);
+            document.getElementById('senderRoomError').classList.toggle('show', !isValid && e.target.value.length === 12);
+            e.target.classList.toggle('error', !isValid && e.target.value.length === 12);
+            selectFolderBtn.disabled = !isValid;
+        });
+
+        selectFolderBtn.addEventListener('click', async () => {
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.webkitdirectory = true;
+            
+            input.onchange = async (e) => {
+                const files = Array.from(e.target.files);
+                if (files.length === 0) return;
+
+                showStatus('senderStatusMsg', 'Creating ZIP archive...', 'info');
+                
+                try {
+                    // Create ZIP
+                    const zip = new JSZip();
+                    const folderName = files[0].webkitRelativePath.split('/')[0];
+                    
+                    for (const file of files) {
+                        const relativePath = file.webkitRelativePath;
+                        zip.file(relativePath, file);
+                    }
+                    
+                    const zipBlob = await zip.generateAsync({
+                        type: 'arraybuffer',
+                        compression: 'DEFLATE',
+                        compressionOptions: { level: 6 }
+                    });
+
+                    showStatus('senderStatusMsg', 'Encrypting data...', 'info');
+                    
+                    // Derive key and encrypt
+                    senderKey = await deriveKey(senderRoomIDInput.value);
+                    encryptedZipData = await encryptData(zipBlob, senderKey);
+
+                    showStatus('senderStatusMsg', 'Encrypted ' + formatBytes(encryptedZipData.byteLength) + ' - Creating connection...', 'success');
+                    
+                    // Initialize WebRTC
+                    await initializeSender();
+                    
+                } catch (error) {
+                    showStatus('senderStatusMsg', 'Error: ' + error.message, 'error');
+                }
+            };
+            
+            input.click();
+        });
+
+        async function initializeSender() {
+            senderPC = new RTCPeerConnection({
+                iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
+            });
+
+            senderDataChannel = senderPC.createDataChannel('fileTransfer', {
+                ordered: true
+            });
+
+            senderDataChannel.onopen = () => {
+                showStatus('senderStatusMsg', 'Connected! Starting transfer...', 'success');
+                sendFile();
+            };
+
+            senderDataChannel.onerror = (error) => {
+                showStatus('senderStatusMsg', 'Connection error: ' + error, 'error');
+            };
+
+            const offer = await senderPC.createOffer();
+            await senderPC.setLocalDescription(offer);
+
+            // Wait for ICE gathering
+            await new Promise(resolve => {
+                if (senderPC.iceGatheringState === 'complete') {
+                    resolve();
+                } else {
+                    senderPC.addEventListener('icegatheringstatechange', () => {
+                        if (senderPC.iceGatheringState === 'complete') {
+                            resolve();
+                        }
+                    });
+                }
+            });
+
+            offerTextarea.value = senderPC.localDescription.sdp;
+            offerBox.classList.add('show');
+            answerInputBox.classList.add('show');
+        }
+
+        connectSenderBtn.addEventListener('click', async () => {
+            try {
+                const answerSDP = answerInput.value.trim();
+                if (!answerSDP) {
+                    showStatus('senderStatusMsg', 'Please paste the answer', 'error');
+                    return;
+                }
+
+                await senderPC.setRemoteDescription({
+                    type: 'answer',
+                    sdp: answerSDP
+                });
+
+                showStatus('senderStatusMsg', 'Connecting...', 'info');
+            } catch (error) {
+                showStatus('senderStatusMsg', 'Connection failed: ' + error.message, 'error');
+            }
+        });
+
+        async function sendFile() {
+            senderProgress.classList.add('show');
+            
+            const CHUNK_SIZE = 16384; // 16KB
+            const totalSize = encryptedZipData.byteLength;
+            const totalChunks = Math.ceil(totalSize / CHUNK_SIZE);
+            
+            // Send metadata
+            senderDataChannel.send(JSON.stringify({
+                type: 'metadata',
+                size: totalSize,
+                totalChunks: totalChunks
+            }));
+
+            let sentChunks = 0;
+            const startTime = Date.now();
+
+            for (let i = 0; i < totalChunks; i++) {
+                const start = i * CHUNK_SIZE;
+                const end = Math.min(start + CHUNK_SIZE, totalSize);
+                const chunk = encryptedZipData.slice(start, end);
+                
+                // Wait if buffer is full
+                while (senderDataChannel.bufferedAmount > 16 * 1024 * 1024) {
+                    await new Promise(resolve => setTimeout(resolve, 10));
+                }
+                
+                senderDataChannel.send(chunk);
+                sentChunks++;
+                
+                const progress = (sentChunks / totalChunks) * 100;
+                senderProgressFill.style.width = progress + '%';
+                senderProgressFill.textContent = Math.round(progress) + '%';
+                
+                const elapsed = (Date.now() - startTime) / 1000;
+                const speed = (sentChunks * CHUNK_SIZE) / elapsed;
+                document.getElementById('senderSpeed').textContent = 'Speed: ' + formatSpeed(speed);
+                document.getElementById('senderStatus').textContent = `${sentChunks} / ${totalChunks} chunks`;
+            }
+
+            // Send completion signal
+            senderDataChannel.send(JSON.stringify({ type: 'complete' }));
+            
+            showStatus('senderStatusMsg', 'Transfer complete!', 'success');
+            document.getElementById('senderStatus').textContent = 'Complete!';
+        }
+
+        document.getElementById('copyOfferBtn').addEventListener('click', () => {
+            offerTextarea.select();
+            document.execCommand('copy');
+            const btn = document.getElementById('copyOfferBtn');
+            btn.textContent = 'Copied!';
+            btn.classList.add('copied');
+            setTimeout(() => {
+                btn.textContent = 'Copy';
+                btn.classList.remove('copied');
+            }, 2000);
+        });
+
+        // ============================================================
+        // RECEIVER LOGIC
+        // ============================================================
+        
+        const receiverRoomIDInput = document.getElementById('receiverRoomID');
+        const offerInputBox = document.getElementById('offerInputBox');
+        const offerInput = document.getElementById('offerInput');
+        const generateAnswerBtn = document.getElementById('generateAnswerBtn');
+        const answerBox = document.getElementById('answerBox');
+        const answerTextarea = document.getElementById('answerTextarea');
+        const receiverProgress = document.getElementById('receiverProgress');
+        const receiverProgressFill = document.getElementById('receiverProgressFill');
+
+        let receiverPC = null;
+        let receiverKey = null;
+        let receivedChunks = [];
+        let metadata = null;
+
+        receiverRoomIDInput.addEventListener('input', (e) => {
+            const isValid = validateRoomID(e.target.value);
+            document.getElementById('receiverRoomError').classList.toggle('show', !isValid && e.target.value.length === 12);
+            e.target.classList.toggle('error', !isValid && e.target.value.length === 12);
+            generateAnswerBtn.disabled = !isValid || !offerInput.value.trim();
+        });
+
+        offerInput.addEventListener('input', () => {
+            generateAnswerBtn.disabled = !validateRoomID(receiverRoomIDInput.value) || !offerInput.value.trim();
+        });
+
+        generateAnswerBtn.addEventListener('click', async () => {
+            try {
+                showStatus('receiverStatusMsg', 'Generating answer...', 'info');
+                
+                receiverKey = await deriveKey(receiverRoomIDInput.value);
+                
+                receiverPC = new RTCPeerConnection({
+                    iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
+                });
+
+                receiverPC.ondatachannel = (event) => {
+                    const dataChannel = event.channel;
+                    
+                    dataChannel.onmessage = async (e) => {
+                        if (typeof e.data === 'string') {
+                            const msg = JSON.parse(e.data);
+                            if (msg.type === 'metadata') {
+                                metadata = msg;
+                                receiverProgress.classList.add('show');
+                                showStatus('receiverStatusMsg', 'Receiving ' + formatBytes(msg.size) + '...', 'info');
+                            } else if (msg.type === 'complete') {
+                                await processReceivedFile();
+                            }
+                        } else {
+                            receivedChunks.push(e.data);
+                            
+                            if (metadata) {
+                                const progress = (receivedChunks.length / metadata.totalChunks) * 100;
+                                receiverProgressFill.style.width = progress + '%';
+                                receiverProgressFill.textContent = Math.round(progress) + '%';
+                                document.getElementById('receiverStatus').textContent = `${receivedChunks.length} / ${metadata.totalChunks} chunks`;
+                            }
+                        }
+                    };
+
+                    dataChannel.onopen = () => {
+                        showStatus('receiverStatusMsg', 'Connected! Waiting for data...', 'success');
+                    };
+                };
+
+                const offerSDP = offerInput.value.trim();
+                await receiverPC.setRemoteDescription({
+                    type: 'offer',
+                    sdp: offerSDP
+                });
+
+                const answer = await receiverPC.createAnswer();
+                await receiverPC.setLocalDescription(answer);
+
+                // Wait for ICE gathering
+                await new Promise(resolve => {
+                    if (receiverPC.iceGatheringState === 'complete') {
+                        resolve();
+                    } else {
+                        receiverPC.addEventListener('icegatheringstatechange', () => {
+                            if (receiverPC.iceGatheringState === 'complete') {
+                                resolve();
+                            }
+                        });
+                    }
+                });
+
+                answerTextarea.value = receiverPC.localDescription.sdp;
+                answerBox.classList.add('show');
+                showStatus('receiverStatusMsg', 'Copy the answer and send it to the sender', 'info');
+                
+            } catch (error) {
+                showStatus('receiverStatusMsg', 'Error: ' + error.message, 'error');
+            }
+        });
+
+        async function processReceivedFile() {
+            try {
+                showStatus('receiverStatusMsg', 'Decrypting file...', 'info');
+                
+                // Combine chunks
+                const totalSize = receivedChunks.reduce((sum, chunk) => sum + chunk.byteLength, 0);
+                const combined = new Uint8Array(totalSize);
+                let offset = 0;
+                for (const chunk of receivedChunks) {
+                    combined.set(new Uint8Array(chunk), offset);
+                    offset += chunk.byteLength;
+                }
+
+                // Decrypt
+                const decrypted = await decryptData(combined.buffer, receiverKey);
+                
+                showStatus('receiverStatusMsg', 'Decrypted successfully! Downloading...', 'success');
+                
+                // Download
+                const blob = new Blob([decrypted], { type: 'application/zip' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = 'shared-folder-' + Date.now() + '.zip';
+                a.click();
+                URL.revokeObjectURL(url);
+                
+                showStatus('receiverStatusMsg', 'Download complete! Check your downloads folder.', 'success');
+                document.getElementById('receiverStatus').textContent = 'Complete!';
+                
+            } catch (error) {
+                showStatus('receiverStatusMsg', 'Decryption failed. Wrong Room ID or corrupted data.', 'error');
+            }
+        }
+
+        document.getElementById('copyAnswerBtn').addEventListener('click', () => {
+            answerTextarea.select();
+            document.execCommand('copy');
+            const btn = document.getElementById('copyAnswerBtn');
+            btn.textContent = 'Copied!';
+            btn.classList.add('copied');
+            setTimeout(() => {
+                btn.textContent = 'Copy';
+                btn.classList.remove('copied');
+            }, 2000);
+        });
+
+        // ============================================================
+        // BROWSER COMPATIBILITY CHECK
+        // ============================================================
+        
+        window.addEventListener('load', () => {
+            if (!window.RTCPeerConnection || !window.crypto.subtle || !window.JSZip) {
+                alert('Your browser does not support required features (WebRTC, Web Crypto API, or JSZip). Please use a modern browser like Chrome, Firefox, or Edge.');
+            }
+        });
+    </script>
+</body>
+</html>
